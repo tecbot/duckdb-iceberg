@@ -149,12 +149,13 @@ void IcebergCommitState::WriteExistingManifests(IcebergSnapshotWriter &writer, i
 
 IcebergSnapshotWriter
 IcebergCommitState::CreateSnapshotWriter(int32_t schema_id, IcebergSnapshotOperationType operation,
-                                         optional_ptr<const VersionedIcebergManifestDeletes> manifest_deletes) {
+                                         optional_ptr<const VersionedIcebergManifestDeletes> manifest_deletes,
+                                         const unordered_map<string, string> &snapshot_properties) {
 	auto &metadata = GetTableMetadata();
 	auto parent = GetLatestSnapshot();
 	last_sequence_number = IcebergSnapshot::NextSequenceNumber(last_sequence_number);
 	IcebergSnapshotWriter writer(context, metadata, schema_id, operation, last_sequence_number, row_ids,
-	                             created_metadata_files, parent);
+	                             created_metadata_files, snapshot_properties, parent);
 	DropManifestsWithoutLiveFiles(manifests);
 	//! Repack the base manifests once per commit attempt, with this snapshot's identity.
 	if (!written_snapshot) {

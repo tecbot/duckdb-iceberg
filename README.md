@@ -4,6 +4,72 @@ This repository contains DuckDB's Apache Iceberg extension. It adds support for 
 
 User-facing documentation is available on the [Iceberg extension page](https://duckdb.org/docs/extensions/iceberg).
 
+## Custom snapshot summary properties
+
+Use `iceberg_snapshot_properties` to attach application data to each new snapshot.
+
+```sql
+SET SESSION iceberg_snapshot_properties = '{"application.transaction-id":"txn-001"}';
+INSERT INTO my_catalog.my_schema.my_table VALUES (42);
+RESET iceberg_snapshot_properties;
+```
+
+The setting belongs to one connection. Its default is `'{}'`. Each `SET` replaces the complete map. `RESET` clears the map. `SET GLOBAL` is rejected. `COMMIT` and `ROLLBACK` do not clear the setting. If you use a connection pool, reset the setting before you return the connection to the pool, including after an error.
+
+The value must be a JSON object with string values. SQL `NULL`, invalid JSON, other JSON types, non-string values, and duplicate keys are rejected. Names are case-sensitive. For example, `Tag` and `tag` are distinct keys. The extension reserves `operation` and all keys in its snapshot metric registry, including metrics that are absent from the current write. A failed `SET` leaves the previous value unchanged.
+
+Each write copies the current properties when it registers a pending snapshot during execution. A prepared statement uses the setting at `EXECUTE`. Later `SET` or `RESET` statements do not change pending snapshots. Two writes in one transaction can use different maps. A commit retry uses the original copy.
+
+The properties and generated metrics are published in the same snapshot summary. They apply to `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE TABLE AS`, and maintenance actions that create snapshots. They also apply to `COPY ... (FORMAT ICEBERG)`. COPY publishes its table during finalization, so a later SQL rollback does not remove it. Reads, metadata-only operations, and writes that create no snapshot do not publish properties. New snapshots do not inherit custom properties from their parent.
+
+Each `INSERT` creates an append snapshot, including an INSERT that produces zero rows. An empty append writes a new manifest list without adding data files. It does not create an empty manifest. It captures the current snapshot properties and uses the normal append conflict policy. In an explicit transaction, `COMMIT` publishes the snapshot and `ROLLBACK` discards it. Zero-row UPDATE and DELETE operations do not create a snapshot.
+
+These properties do not provide automatic deduplication. If a commit result is unknown, the application must inspect snapshot history before it decides to repeat a write.
+
+## Catalog mutation retries
+
+When `/v1/config` advertises `idempotency-key-lifetime`, catalog mutations send a
+UUIDv7 `Idempotency-Key`. Transport retries and an OAuth token refresh reuse the
+key. Each separate mutation gets a new key. A restaged commit after a conflict
+also gets a new key on DuckDB 2.0. Catalogs without the field retain their existing
+request behavior.
+
+The advertised lifetime bounds retries. If the window expires, the operation
+reports an unknown outcome and retains files that a commit may have published.
+Check the catalog state before submitting a new mutation. The lifetime must be a
+positive fixed ISO-8601 duration, using days, hours, minutes, or seconds, with up
+to six fractional second digits. Calendar months and years are not supported.
+
+Run the isolated HTTP regression with Python 3.14:
+
+```sh
+python test/catalog_idempotency.py --duckdb build/reldebug/duckdb --conflict-retry
+```
+
+The test starts its own local server and temporary warehouse. It checks replay
+after a response is lost, retryable statuses, dropped connections, authorization,
+key lifetime, and preservation of data after an unknown commit outcome. Add
+`--avro-extension` and `--iceberg-extension` paths to test loadable binaries.
+
+## Fork build
+
+This branch targets DuckDB `v2.0.1` and uses the Iceberg revision
+[`f979b5b28a`](https://github.com/duckdb/duckdb/blob/v2.0.1/.github/config/extensions/iceberg.cmake)
+from that release. It retains custom snapshot properties, zero-row INSERT
+snapshots, catalog mutation replay, and conservative pruning for invalid UTF-8
+string bounds. The build uses upstream schema binding, snapshot references,
+manifest error handling, and commit conflict policy.
+
+See [GitHub Releases](https://github.com/tecbot/duckdb-iceberg/releases) for
+published artifacts and checksums. Choose an archive for the exact DuckDB
+version and platform, verify its checksum, and extract it. Start DuckDB with
+unsigned extensions enabled and load the extracted files in this order.
+
+```sql
+LOAD '/absolute/path/to/avro.duckdb_extension';
+LOAD '/absolute/path/to/iceberg.duckdb_extension';
+```
+
 ## Tracking written data files
 
 Set `iceberg_store_written_files = true` before a write to collect the data files it

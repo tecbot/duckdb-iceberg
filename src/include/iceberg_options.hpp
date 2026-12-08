@@ -7,6 +7,8 @@
 
 namespace duckdb {
 
+static constexpr const char *SNAPSHOT_PROPERTIES_CONFIG_VARIABLE = "iceberg_snapshot_properties";
+
 static constexpr const char *VERSION_GUESSING_CONFIG_VARIABLE = "unsafe_enable_version_guessing";
 static constexpr const char *ENABLE_MANIFEST_CACHE_CONFIG_VARIABLE = "iceberg_enable_manifest_cache";
 

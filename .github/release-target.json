@@ -1,0 +1,20 @@
+{
+  "duckdb_version": "v2.0.1",
+  "duckdb_commit": "8d78114e90a53823803660bf821f6073ac87da8c",
+  "catalog": "mock",
+  "catalog_tests": [
+    "transactions/test_snapshot_properties.test",
+    "transactions/test_snapshot_properties_operations.test",
+    "transactions/test_snapshot_properties_retry.test",
+    "transactions/test_empty_insert.test",
+    "transactions/test_empty_insert_v3.test",
+    "transactions/test_empty_insert_retry.test",
+    "transactions/test_schema_before_first_snapshot.test",
+    "transactions/test_refs_snapshot_consistency.test",
+    "transactions/test_snapshot_properties_operations_v3.test",
+    "transactions/test_read_then_write_conflict.test",
+    "merge/test_merge_commit_conflict.test"
+  ],
+  "prerelease": false,
+  "release_revision": 13
+}

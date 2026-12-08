@@ -1,4 +1,5 @@
 #include "catalog/rest/storage/aws.hpp"
+#include "catalog/rest/api/api_utils.hpp"
 
 #include "duckdb/common/http_util.hpp"
 #include "duckdb/common/http_transport_manager.hpp"
@@ -146,6 +147,9 @@ HTTPHeaders AWSInput::SignRequest(RequestType request_type, ClientContext &conte
 		}
 	}
 	signed_headers.emplace_back("host", authority);
+	if (headers.HasHeader("Idempotency-Key")) {
+		signed_headers.emplace_back("Idempotency-Key", headers.GetHeaderValue("Idempotency-Key"));
+	}
 	signed_headers.emplace_back("x-amz-content-sha256", payload_hash);
 	signed_headers.emplace_back("x-amz-date", datetime_now);
 	if (!session_token.empty()) {
@@ -195,7 +199,7 @@ HTTPHeaders AWSInput::SignRequest(RequestType request_type, ClientContext &conte
 }
 
 unique_ptr<HTTPResponse> AWSInput::Request(RequestType request_type, ClientContext &context, HTTPHeaders &headers,
-                                           const string &data) {
+                                           const string &data, optional_ptr<IcebergMutationRequest> mutation) {
 	// before signing, so the signature uses the crypto module of httpfs
 	APIUtils::LoadHttpfs(context);
 	auto &db = DatabaseInstance::GetDatabase(context);
@@ -204,6 +208,9 @@ unique_ptr<HTTPResponse> AWSInput::Request(RequestType request_type, ClientConte
 	string request_url = URL();
 	auto session = db.config.GetHTTPTransportManager().CreateSession(context, request_url);
 	auto &params = session.Parameters();
+	if (mutation) {
+		mutation->Prepare(res, params);
+	}
 
 	switch (request_type) {
 	case RequestType::HEAD_REQUEST: {
@@ -212,6 +219,7 @@ unique_ptr<HTTPResponse> AWSInput::Request(RequestType request_type, ClientConte
 	}
 	case RequestType::DELETE_REQUEST: {
 		DeleteRequestInfo delete_request(request_url, res, params);
+		delete_request.try_request = bool(mutation);
 		return session.Request(delete_request);
 	}
 	case RequestType::GET_REQUEST: {
@@ -221,6 +229,7 @@ unique_ptr<HTTPResponse> AWSInput::Request(RequestType request_type, ClientConte
 	case RequestType::POST_REQUEST: {
 		PostRequestInfo post_request(request_url, res, params, reinterpret_cast<const_data_ptr_t>(data.c_str()),
 		                             data.size());
+		post_request.try_request = bool(mutation);
 		auto x = session.Request(post_request);
 		if (x) {
 			x->body = post_request.buffer_out;
