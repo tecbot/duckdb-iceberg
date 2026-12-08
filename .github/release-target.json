@@ -16,5 +16,5 @@
     "merge/test_merge_commit_conflict.test"
   ],
   "prerelease": false,
-  "release_revision": 13
+  "release_revision": 14
 }

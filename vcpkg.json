@@ -17,7 +17,8 @@
 				"redshift",
 				"redshift-serverless",
 				"rds",
-				"cloudformation"
+				"cloudformation",
+				"s3tables"
 			]
 		}
 	],
